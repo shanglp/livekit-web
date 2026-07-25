@@ -1,5 +1,5 @@
 // src/App.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { LiveKitRoom, VideoConference } from '@livekit/components-react';
 import '@livekit/components-styles';
 import axios from 'axios';
@@ -14,8 +14,7 @@ const API_URL = import.meta.env.VITE_REG_URL;
 //const API_URL = 'http://10.244.7.144:8085';
 const LIVEKIT_URL = import.meta.env.VITE_LIVE_URL;
 //const LIVEKIT_URL = 'ws://10.244.7.144:7880';
-const DEFAULT_E2EE = false;
-const DEFAULT_E2EE_KEY = '';
+
 const DEVICE_ID_KEY = 'deviceId';
 const SESSION_TOKEN_KEY = 'sessionToken';
 const REGISTER_TOKEN_KEY = 'registerToken';
@@ -30,8 +29,6 @@ const App = () => {
   const [registerToken, setRegisterToken] = useState('');
   const [sessionToken, setSessionToken] = useState('');
   const [deviceId, setDeviceId] = useState(null);
-  const [e2eeEnabled, setE2EE] = useState(DEFAULT_E2EE);
-  const [e2eeKey, setE2EEKey] = useState(DEFAULT_E2EE_KEY);
   const [hasLocationPermission, setHasLocationPermission] = useState(false);
   const [location, setLocation] = useState({ latitude: null, longitude: null });
   const [registerForm, setRegisterForm] = useState({ name: '', location: '', geoLocation: '', reserved: '' });
@@ -158,7 +155,7 @@ const App = () => {
   };
 
   // 查询设备状态
-  const queryDeviceStatus = async () => {
+  const queryDeviceStatus = useCallback(async () => {
     setIsLoading(true);
     logDebug('Query Status', 'start', {
       deviceId,
@@ -173,7 +170,7 @@ const App = () => {
         status: response.status,
         data: response.data,
         statusJWT: response.data.data?.statusJWT,
-        sessionJwt: response.data.data?.sessionJwt?.slice(0, 10) + '...' || 'none',
+        sessionJwt: (response.data.data?.sessionJwt?.slice(0, 10) + '...') || 'none',
       });
       const { statusJWT, sessionJwt } = response.data.data;
       if (statusJWT === 'inline' && sessionJwt) {
@@ -216,10 +213,13 @@ const App = () => {
         setRegisterToken('');
         setStep('login');
         toast.error('Unauthorized, please login again');
+        return;
       } else {
         logDebug('Query Status', 'error', {
           message: 'Status query failed, returning to idle',
           error: error.message,
+          responseStatus: error.response?.status,
+          responseData: error.response?.data,
         });
         toast.error(`Status query failed: ${error.message}`);
         setStep('idle');
@@ -227,7 +227,7 @@ const App = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [deviceId, registerToken]);
 
   // 触发状态查询
   useEffect(() => {
@@ -242,8 +242,8 @@ const App = () => {
       });
       setStep('login');
     }
-  }, [step, deviceId, registerToken]);
-
+  }, [step, deviceId, registerToken, queryDeviceStatus]);
+  
   // WebSocket 更新（替换原轮询逻辑）
   useEffect(() => {
     let socket: Socket | null = null;
